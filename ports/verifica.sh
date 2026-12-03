@@ -122,9 +122,24 @@ for porte in "${ORDEM[@]}"; do
 
   printf '%-6s ' "$porte"
 
-  if [ ! -x "$bin" ]; then
-    echo "NÃO COMPILADO ($bin) — conta como falha"
+  # Dois estados diferentes, e a mensagem tem de dizer QUAL.
+  #
+  # A versão anterior dizia "NÃO COMPILADO" para os dois, e isso apontou para
+  # a causa errada numa execução de CI real: o `ports/wasm/fvm_wasm` estava no
+  # repositório, mas sem o bit de execução (o git grava o modo, e um `chmod`
+  # num volume NTFS não chega ao índice). O log dizia para compilar um
+  # arquivo que já existia.
+  if [ ! -e "$bin" ]; then
+    echo "NÃO COMPILADO ($bin não existe) — conta como falha"
     RESULTADO[$porte]="não compilado"
+    total_falhas=$((total_falhas + 1))
+    continue
+  fi
+
+  if [ ! -x "$bin" ]; then
+    echo "SEM BIT DE EXECUÇÃO ($bin existe) — conta como falha"
+    echo "       corrija com: git update-index --chmod=+x $bin"
+    RESULTADO[$porte]="não executável"
     total_falhas=$((total_falhas + 1))
     continue
   fi
