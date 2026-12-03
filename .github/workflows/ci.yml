@@ -106,7 +106,7 @@ jobs:
 
   portes:
     runs-on: ubuntu-latest
-    name: portes (C++, Zig, Nim, Odin, D, V, Ada)
+    name: portes (C++, Zig, Nim, Odin, D, V, Ada, WebAssembly)
     steps:
       - uses: actions/checkout@v5
 
@@ -115,8 +115,12 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           # clang e dependencia do Odin: ele usa o clang como linker.
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq             nim gnat ldc clang cmake g++ binutils
+          # `wabt` traz o wat2wasm, para o porte em WebAssembly. O node ja
+          # vem na imagem do runner, e e o host do .wasm.
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq             nim gnat ldc clang cmake g++ binutils wabt
           nim --version | head -1
+          wat2wasm --version
+          node --version
           gnatmake --version | head -1
           ldc2 --version | head -1
 
@@ -165,7 +169,7 @@ jobs:
       - name: referencia em C
         run: bash build.sh
 
-      - name: compila os sete portes
+      - name: compila os oito portes
         run: |
           set -euo pipefail
           # O C++ com avisos ligados: um porte que compila com aviso e um
@@ -177,8 +181,18 @@ jobs:
           (cd ports/d    && ldc2 -O3 --release -of=fvm_d fvm.d)
           (cd ports/v    && v -prod -o fvm_v fvm.v)
           (cd ports/ada  && gnatmake -O2 -o fvm_ada fvm.adb)
+          # WebAssembly nao produz binario nativo: o wat2wasm MONTA o .wasm, e
+          # o "binario" do porte e um involucro que chama o node.
+          bash ports/wasm/constroi.sh
 
-      - name: 9 casos x 5 portes, saida byte a byte
+      # O rotulo anterior deste passo dizia "9 casos x 5 portes" enquanto o
+      # passo acima compilava SETE. Ficou errado quando o sexto e o setimo
+      # entraram, e ninguem percebeu porque rotulo nao e verificado por nada.
+      #
+      # Os numeros aqui saem do que o ports/verifica.sh realmente roda, e o
+      # script imprime os dois -- entao um rotulo errado agora contradiz a
+      # saida logo abaixo dele, no mesmo log.
+      - name: 10 casos x 8 portes, saida byte a byte
         run: bash ports/verifica.sh
 
   cross-compat:
