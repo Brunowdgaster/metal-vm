@@ -400,8 +400,34 @@ procedure Fvm is
                   Pilha (Sp - 2) := T;
                end;
 
+            -- EQ e NE comparam objetos por IDENTIDADE, como o ISA manda. Entao NAO
+            -- podem passar pelo coercitor para inteiro, que recusa array.
+            --
+            -- Este defeito esteve aqui desde o primeiro dia e passou por toda a suite:
+            -- os nove casos originais usavam 29 dos 32 opcodes, e nenhum deles comparou
+            -- dois OBJETOS. O caso `naocobertos` existe por isso, e o C, o C++, o Zig e
+            -- o porte em WebAssembly sempre acertaram -- so estes cinco erraram.
+            when Op_Eq | Op_Ne =>
+               Precisa (2);
+               declare
+                  Vb : constant Value := Desempilha;
+                  Va : constant Value := Desempilha;
+                  Iguais : Boolean;
+               begin
+                  if Va.Kind = K_Int and then Vb.Kind = K_Int then
+                     Iguais := Va.I = Vb.I;
+                  elsif Va.Kind = K_Arr and then Vb.Kind = K_Arr then
+                     Iguais := Va.H = Vb.H;
+                  else
+                     Iguais := False;
+                  end if;
+                  Empilha
+                    (Int_Val
+                       (if (Instrucao = Op_Eq) = Iguais then 1 else 0));
+               end;
+
             when Op_Add | Op_Sub | Op_Mul | Op_Div | Op_Mod
-               | Op_Lt | Op_Le | Op_Gt | Op_Ge | Op_Eq | Op_Ne =>
+               | Op_Lt | Op_Le | Op_Gt | Op_Ge =>
                Precisa (2);
                B := Inteiro (Desempilha);
                A := Inteiro (Desempilha);
@@ -424,8 +450,6 @@ procedure Fvm is
                   when Op_Le => R := (if A <= B then 1 else 0);
                   when Op_Gt => R := (if A > B then 1 else 0);
                   when Op_Ge => R := (if A >= B then 1 else 0);
-                  when Op_Eq => R := (if A = B then 1 else 0);
-                  when Op_Ne => R := (if A /= B then 1 else 0);
                   when others => R := 0;
                end case;
 

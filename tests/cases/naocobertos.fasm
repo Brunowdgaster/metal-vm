@@ -1,0 +1,65 @@
+; naocobertos.fasm — SWAP, LE e NE.
+;
+; Os nove casos anteriores usam 29 dos 32 opcodes. Estes tres nao apareciam em
+; nenhum deles, o que significa que NENHUM dos nove portes tinha essas tres
+; instrucoes verificadas. Este caso fecha o conjunto.
+;
+; O achado veio de contar os mnemonicos dos .fasm e comparar com o enum Op --
+; nao de desconfiar de um porte. "Os portes concordam" e "o conjunto de casos
+; exercita o que diz exercitar" sao duas afirmacoes diferentes.
+.entry main
+main:
+  ; --- SWAP: a ordem importa, entao SUB revela a troca
+  PUSH 7
+  PUSH 3
+  SWAP
+  SUB
+  PRINT         ; 3 - 7 = -4
+
+  ; --- LE: os tres casos de fronteira, menor, igual e maior
+  PUSH 2
+  PUSH 5
+  LE
+  PRINT         ; 1
+  PUSH 5
+  PUSH 5
+  LE
+  PRINT         ; 1
+  PUSH 6
+  PUSH 5
+  LE
+  PRINT         ; 0
+
+  ; --- NE em inteiros
+  PUSH 4
+  PUSH 4
+  NE
+  PRINT         ; 0
+  PUSH 4
+  PUSH 9
+  NE
+  PRINT         ; 1
+
+  ; --- NE em OBJETOS: por identidade, nao por conteudo.
+  ; Dois arrays de tamanho 1, ambos [0]: mesmo conteudo, objetos distintos.
+  PUSH 1
+  NEWARR
+  DUP
+  DUP
+  NE
+  PRINT         ; 0 — o mesmo objeto
+  PUSH 1
+  NEWARR
+  NE
+  PRINT         ; 1 — conteudo igual, identidade diferente
+
+  ; --- SWAP carrega a ETIQUETA, nao so a carga de 64 bits.
+  ; Se um porte trocasse apenas os inteiros, o ALEN abaixo receberia 99.
+  PUSH 3
+  NEWARR
+  PUSH 99
+  SWAP
+  ALEN
+  PRINT         ; 3
+  PRINT         ; 99
+  HALT

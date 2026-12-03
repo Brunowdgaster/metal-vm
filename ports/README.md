@@ -430,3 +430,121 @@ mesmo com os absolutos inflados. A coluna de dispersão é o detector: acima de
 
 Isto está escrito aqui porque aconteceu durante o desenvolvimento, e a primeira
 execução foi descartada por isso.
+
+## O nono porte: WebAssembly escrito à mão
+
+[`ports/wasm/fvm.wat`](wasm/fvm.wat) — 557 linhas de WAT, montadas em **2 954
+bytes** de `.wasm` por `wat2wasm`. **10/10** nos dez casos, na primeira
+execução.
+
+### A divisão entre o módulo e o host, que é a decisão do porte
+
+WebAssembly não tem entrada e saída. Então havia uma escolha de quanto deixar
+para o JavaScript, e ela decide se o porte mede WebAssembly ou mede node:
+
+| | faz |
+|---|---|
+| [`roda.mjs`](wasm/roda.mjs) (37 linhas) | lê o arquivo, copia os bytes para a memória linear, escreve o buffer de saída no stdout |
+| [`fvm.wat`](wasm/fvm.wat) | **todo o resto** |
+
+"Todo o resto" inclui conferir o magic `FVM1`, decodificar o cabeçalho,
+despachar os 32 opcodes, a pilha de valores, os frames, a arena de arrays —
+**e a formatação decimal dos inteiros e dos arrays**. O host não sabe o que é
+um opcode nem como se imprime um `i64`.
+
+### Três coisas que a linguagem deu, e uma que cobrou
+
+**A memória linear é little-endian por especificação.** O `.fbc` tem operandos
+little-endian de 1, 4 e 8 bytes, e aqui lê-los é um `i64.load` — sem montar
+byte por byte. Os portes em Assembly ganharam isso do *processador*; este
+ganha da *especificação*, o que é uma garantia mais forte: valeria igual num
+host big-endian.
+
+**A memória linear começa zerada, também por especificação.** `NEWARR` cria
+`n` zeros, e o laço que zera os itens é redundante hoje. Ele ficou porque a
+arena nunca reusa memória — e é exatamente essa propriedade que um coletor de
+verdade quebraria. A redundância custa um laço e remove a dúvida.
+
+**Recursão é só uma chamada.** `value_print` do C é recursiva porque um array
+pode conter arrays; `$esc_val` também é, e não houve nada a resolver.
+
+**E o que cobrou: WebAssembly não tem `switch`.** A única ramificação de
+várias vias é `br_table`, que salta para o **fim** de um bloco rotulado. Um
+despacho de 32 opcodes exige blocos aninhados, e o aninhamento tem de estar na
+ordem **inversa** dos tratadores.
+
+É a mesma armadilha que o C declara no comentário da tabela de `goto` —
+*"A ordem desta tabela TEM de seguir o enum Op"* — com uma diferença que
+importa: em C a tabela é uma **lista plana** de 32 rótulos, que se lê de uma
+vez. Aqui a ordem está codificada no **aninhamento**. Errar um nível não é erro
+de sintaxe: o `wat2wasm` aceita, e o opcode executa o tratador do vizinho.
+
+Duas coisas reduzem o risco, e nenhuma delas é cuidado:
+
+1. cada rótulo carrega o número do opcode (`$h20_load`), então a ordem é
+   conferível a olho contra o enum;
+2. **`br_table` aceita o mesmo rótulo repetido.** Os cinco aritméticos (5..9) e
+   as seis comparações (11..16) vão cada grupo para um tratador só, com um
+   `br_table` interno. São 11 blocos que não existem — e 11 lugares onde a
+   ordem não pode ser errada. Sobraram 24 blocos em vez de 33.
+
+### O que o `wat2wasm` valida, e o que não
+
+Valida tipos de pilha, aridade de cada instrução e alvos de salto — recusou o
+arquivo até estar certo. Não valida a ordem do aninhamento: isso é semântica,
+não tipagem.
+
+E recusou uma coisa que vale registrar: **identificador em WAT não aceita
+acento.** `$põe` é erro de sintaxe (`unexpected char`); comentários com acento
+passam. A mensagem aponta a coluna exata, o que a torna uma das boas.
+
+## O décimo caso, e os cinco portes que ele reprovou
+
+Contei os mnemônicos dos nove `.fasm` e comparei com o enum `Op`:
+
+| opcodes no ISA | exercitados pelos 9 casos | nunca exercitados |
+|---|---|---|
+| 32 | 29 | **`SWAP`, `LE`, `NE`** |
+
+Três instruções que **nenhum dos nove portes** tinha verificadas. O achado não
+veio de desconfiar de um porte: veio de notar que *"os portes concordam"* e
+*"o conjunto de casos exercita o que diz exercitar"* são duas afirmações
+diferentes, e só a primeira estava medida.
+
+[`tests/cases/naocobertos.fasm`](../tests/cases/naocobertos.fasm) fecha o
+conjunto. A saída esperada foi escrita **à mão a partir do ISA**, não gerada
+pelo C — e só então comparada com o C, que concordou. Gerar o esperado pelo C
+teria medido concordância, não correção.
+
+### O resultado: cinco portes falharam
+
+| porte | antes | motivo |
+|---|---|---|
+| C, C++, Zig, Rust, **WebAssembly** | ✅ | tratam `EQ`/`NE` separado, com identidade |
+| **Nim, Odin, D, V, Ada** | ❌ | `EQ`/`NE` passavam pelo coercitor para inteiro |
+
+Os cinco agrupavam `EQ` e `NE` com os aritméticos e chamavam o coercitor
+(`inteiro`, `comoInteiro`, `Inteiro`), que **recusa array**. Comparar dois
+objetos dava `erro de execucao: esperava inteiro, veio array`, onde o ISA diz
+que objetos comparam **por identidade**.
+
+O defeito esteve lá desde o primeiro dia e passou por toda a suite — porque
+nenhum dos nove casos comparava dois objetos. Está corrigido nos cinco, e os
+nove portes agora dão **10/10**.
+
+### O que cada linguagem cobrou na correção
+
+| | o que a correção exigiu |
+|---|---|
+| **Nim** | direto: `case object` com `.kind`, e `==` em `ref` já é identidade |
+| **Ada** | um `declare ... begin ... end` para dois temporários; o registro variante dá `.Kind`, `.I`, `.H` |
+| **V** | `if va is i64 { if vb is i64 { ... } }` — o `is` de V faz *smart cast*, mas **não** através de `&&`, então os dois `if` são aninhados |
+| **Odin** | o `switch` interno lista todos os membros do enum de propósito; `.Eq` e `.Ne` passaram para a lista dos não-binários, e a exaustividade ficou intacta |
+| **D** | **dois `match` aninhados não compilam.** Duas causas: `const(Value)` não converte para `Value` (o `SumType` guarda referência de classe — indireção mutável), e o `match` de dentro, dentro de um lambda do `match` de fora, falha a instanciação exaustiva. O erro aponta para `sumtype.d`, não para a linha. A saída foi **achatar**: extrair `(etiqueta, carga)` de cada valor com um `match` cada e comparar os pares |
+
+E um erro meu, no D, que o harness pegou: pus o `case` novo **entre**
+`case Op.ge:` e o corpo do grupo. Em C e em D, um `case` ali **rouba o corpo
+por fall-through** — `ADD` até `GE` passaram a executar o código de
+identidade, e o porte caiu de 9/10 para **1/10**, imprimindo `1` em tudo. O
+bloco foi para antes do grupo.
+

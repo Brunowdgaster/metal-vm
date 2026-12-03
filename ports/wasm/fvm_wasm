@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# fvm_wasm — o "binário" do porte, para o ports/verifica.sh.
+#
+# Os outros oito portes produzem um executável nativo. WebAssembly não é
+# nativo: precisa de um host. Então o executável aqui é este invólucro, e o
+# contrato continua idêntico — recebe um .fbc, imprime o que o .expected diz.
+#
+# O .wasm tem de estar montado. `bash ports/wasm/constroi.sh` faz isso.
+set -uo pipefail
+AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [ ! -f "$AQUI/fvm.wasm" ]; then
+    echo "fvm.wasm não existe — rode: bash ports/wasm/constroi.sh" >&2
+    exit 127
+fi
+
+exec node "$AQUI/roda.mjs" "$@"

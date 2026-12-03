@@ -25,3 +25,9 @@ ports/zig/fvm_zig
 ports/zig/*.o
 ports/asm/*/fvm.o
 ports/asm/*/fvm_*
+
+# O .wasm e MONTADO do .wat por `bash ports/wasm/constroi.sh`. O fonte e o
+# .wat; versionar o binario seria versionar saida de ferramenta -- e pior,
+# alguem poderia confiar nele sem remontar. Mesma regra dos binarios nativos
+# dos outros portes, que tambem nao estao aqui.
+ports/wasm/fvm.wasm

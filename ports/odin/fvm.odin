@@ -328,7 +328,30 @@ executa :: proc(chunk: Chunk) {
 			if !precisa(&vm, 2) {return}
 			vm.pilha[vm.sp - 1], vm.pilha[vm.sp - 2] = vm.pilha[vm.sp - 2], vm.pilha[vm.sp - 1]
 
-		case .Add, .Sub, .Mul, .Div, .Mod, .Lt, .Le, .Gt, .Ge, .Eq, .Ne:
+		// EQ e NE comparam objetos por IDENTIDADE, como o ISA manda. Entao NAO
+		// podem passar pelo coercitor para inteiro, que recusa array.
+		//
+		// Este defeito esteve aqui desde o primeiro dia e passou por toda a suite:
+		// os nove casos originais usavam 29 dos 32 opcodes, e nenhum deles comparou
+		// dois OBJETOS. O caso `naocobertos` existe por isso, e o C, o C++, o Zig e
+		// o porte em WebAssembly sempre acertaram -- so estes cinco erraram.
+		case .Eq, .Ne:
+			if !precisa(&vm, 2) {return}
+			vb := desempilha(&vm)
+			va := desempilha(&vm)
+			iguais := false
+			if ai, ok := va.(i64); ok {
+				if bi, ok2 := vb.(i64); ok2 {
+					iguais = ai == bi
+				}
+			} else if ap, ok := va.(^FvmArray); ok {
+				if bp, ok2 := vb.(^FvmArray); ok2 {
+					iguais = ap == bp
+				}
+			}
+			empilha(&vm, i64((op == .Eq) == iguais ? 1 : 0))
+
+		case .Add, .Sub, .Mul, .Div, .Mod, .Lt, .Le, .Gt, .Ge:
 			if !precisa(&vm, 2) {return}
 			b := inteiro(desempilha(&vm))
 			a := inteiro(desempilha(&vm))
@@ -360,11 +383,7 @@ executa :: proc(chunk: Chunk) {
 				r = a > b ? 1 : 0
 			case .Ge:
 				r = a >= b ? 1 : 0
-			case .Eq:
-				r = a == b ? 1 : 0
-			case .Ne:
-				r = a != b ? 1 : 0
-			case .Halt, .Push, .Pop, .Dup, .Swap, .Neg, .Jmp, .Jz, .Jnz, .Load,
+			case .Halt, .Push, .Pop, .Dup, .Swap, .Neg, .Eq, .Ne, .Jmp, .Jz, .Jnz, .Load,
 			     .Store, .Reserve, .Call, .Ret, .Print, .Newarr, .Aget, .Aset,
 			     .Alen, .Gc, .Calli:
 				erro("opcode binario inesperado")

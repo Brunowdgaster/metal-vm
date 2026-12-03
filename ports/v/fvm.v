@@ -320,7 +320,33 @@ fn executa(chunk Chunk) ! {
 				vm.pilha[vm.sp - 1] = vm.pilha[vm.sp - 2]
 				vm.pilha[vm.sp - 2] = t
 			}
-			.add, .sub, .mul, .do_div, .mod, .lt, .le, .gt, .ge, .eq, .ne {
+			// EQ e NE comparam objetos por IDENTIDADE, como o ISA manda. Entao NAO
+			// podem passar pelo coercitor para inteiro, que recusa array.
+			//
+			// Este defeito esteve aqui desde o primeiro dia e passou por toda a suite:
+			// os nove casos originais usavam 29 dos 32 opcodes, e nenhum deles comparou
+			// dois OBJETOS. O caso `naocobertos` existe por isso, e o C, o C++, o Zig e
+			// o porte em WebAssembly sempre acertaram -- so estes cinco erraram.
+			.eq, .ne {
+				vm.precisa(2)!
+				vb := vm.desempilha()!
+				va := vm.desempilha()!
+				// `ArrRef` e um HANDLE (indice na arena), entao comparar o
+				// handle JA e comparar identidade: dois arrays distintos tem
+				// indices distintos, e nenhum indice e reusado.
+				mut iguais := false
+				if va is i64 {
+					if vb is i64 {
+						iguais = va == vb
+					}
+				} else if va is ArrRef {
+					if vb is ArrRef {
+						iguais = va.idx == vb.idx
+					}
+				}
+				vm.empilha(Value(if (op == .eq) == iguais { i64(1) } else { i64(0) }))!
+			}
+			.add, .sub, .mul, .do_div, .mod, .lt, .le, .gt, .ge {
 				vm.precisa(2)!
 				b := inteiro(vm.desempilha()!)!
 				a := inteiro(vm.desempilha()!)!
@@ -344,8 +370,6 @@ fn executa(chunk Chunk) ! {
 					.le { if a <= b { i64(1) } else { i64(0) } }
 					.gt { if a > b { i64(1) } else { i64(0) } }
 					.ge { if a >= b { i64(1) } else { i64(0) } }
-					.eq { if a == b { i64(1) } else { i64(0) } }
-					.ne { if a != b { i64(1) } else { i64(0) } }
 					else { return error('opcode binario inesperado') }
 				}
 				vm.empilha(Value(r))!

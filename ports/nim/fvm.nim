@@ -252,8 +252,25 @@ proc executa(chunk: Chunk) =
       precisa(2)
       swap pilha[sp - 1], pilha[sp - 2]
 
+    # EQ e NE comparam objetos por IDENTIDADE, como o ISA manda. Entao NAO
+    # podem passar pelo coercitor para inteiro, que recusa array.
+    #
+    # Este defeito esteve aqui desde o primeiro dia e passou por toda a suite:
+    # os nove casos originais usavam 29 dos 32 opcodes, e nenhum deles comparou
+    # dois OBJETOS. O caso `naocobertos` existe por isso, e o C, o C++, o Zig e
+    # o porte em WebAssembly sempre acertaram -- so estes cinco erraram.
+    of opEq, opNe:
+      precisa(2)
+      let b = pop()
+      let a = pop()
+      let iguais =
+        if a.kind == vkInt and b.kind == vkInt: a.i == b.i
+        elif a.kind == vkArr and b.kind == vkArr: a.arr == b.arr
+        else: false
+      push intVal(if (op == opEq) == iguais: 1 else: 0)
+
     of opAdd, opSub, opMul, opDiv, opMod,
-       opLt, opLe, opGt, opGe, opEq, opNe:
+       opLt, opLe, opGt, opGe:
       precisa(2)
       let b = inteiro(pop())
       let a = inteiro(pop())
@@ -271,8 +288,6 @@ proc executa(chunk: Chunk) =
       of opLe: push intVal(if a <= b: 1 else: 0)
       of opGt: push intVal(if a > b: 1 else: 0)
       of opGe: push intVal(if a >= b: 1 else: 0)
-      of opEq: push intVal(if a == b: 1 else: 0)
-      of opNe: push intVal(if a != b: 1 else: 0)
       else: discard
 
     of opNeg:

@@ -142,6 +142,24 @@ string formata(Value v)
     });
 }
 
+// A identidade de um valor, achatada: a etiqueta e as duas cargas possiveis.
+//
+// `FvmArray` e uma `final class`, entao `is` compara REFERENCIA. `==`
+// chamaria `opEquals`, que sem override tambem compara referencia -- mas `is`
+// diz a intencao e nao depende de ninguem nunca acrescentar um `opEquals`.
+struct Identidade
+{
+    bool      obj;
+    long      n;
+    FvmArray  o;
+}
+
+Identidade identidade(Value v)
+{
+    return v.match!((long n) => Identidade(false, n, null),
+                    (FvmArray a) => Identidade(true, 0, a));
+}
+
 long comoInteiro(Value v)
 {
     return v.match!((long n) => n, (FvmArray _) {
@@ -300,6 +318,38 @@ void executa(Chunk chunk)
             pilha[sp - 2] = t;
             break;
 
+        // EQ e NE comparam objetos por IDENTIDADE, como o ISA manda. Entao NAO
+        // podem passar pelo coercitor para inteiro, que recusa array.
+        //
+        // Este defeito esteve aqui desde o primeiro dia e passou por toda a suite:
+        // os nove casos originais usavam 29 dos 32 opcodes, e nenhum deles comparou
+        // dois OBJETOS. O caso `naocobertos` existe por isso, e o C, o C++, o Zig e
+        // o porte em WebAssembly sempre acertaram -- so estes cinco erraram.
+        case Op.eq:
+        case Op.ne: {
+            precisa(2);
+            // Dois `match` ANINHADOS nao compilam aqui, e a razao e dupla:
+            //
+            //   1. `const(Value)` nao converte para `Value`, porque o
+            //      `SumType` guarda uma referencia de classe -- indireção
+            //      mutavel. Entao os dois valores sao `Value`, sem `const`;
+            //   2. o `match` de dentro, dentro de um lambda do `match` de
+            //      fora, falha a instanciacao exaustiva. O erro aponta para
+            //      sumtype.d, nao para esta linha.
+            //
+            // A saida e ACHATAR: extrair (etiqueta, carga) de cada valor com
+            // um `match` cada e comparar os pares. Dois `match` em sequencia
+            // em vez de dois aninhados.
+            Value vb = desempilha();
+            Value va = desempilha();
+            const ia = identidade(va);
+            const ib = identidade(vb);
+            const iguais = ia.obj == ib.obj
+                && (ia.obj ? ia.o is ib.o : ia.n == ib.n);
+            empilha(Value((op == Op.eq) == iguais ? 1L : 0L));
+            break;
+        }
+
         case Op.add:
         case Op.sub:
         case Op.mul:
@@ -309,8 +359,6 @@ void executa(Chunk chunk)
         case Op.le:
         case Op.gt:
         case Op.ge:
-        case Op.eq:
-        case Op.ne:
             precisa(2);
             const b = comoInteiro(desempilha());
             const a = comoInteiro(desempilha());
@@ -355,12 +403,6 @@ void executa(Chunk chunk)
                 break;
             case Op.ge:
                 r = a >= b ? 1 : 0;
-                break;
-            case Op.eq:
-                r = a == b ? 1 : 0;
-                break;
-            case Op.ne:
-                r = a != b ? 1 : 0;
                 break;
             default:
                 erro("opcode binario inesperado");
