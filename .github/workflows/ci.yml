@@ -106,7 +106,7 @@ jobs:
 
   portes:
     runs-on: ubuntu-latest
-    name: portes (C++, Zig, Nim, Odin, D, V, Ada, WebAssembly)
+    name: portes (C++, Zig, Nim, Odin, D, V, Ada, WebAssembly, Forth)
     steps:
       - uses: actions/checkout@v5
 
@@ -117,10 +117,12 @@ jobs:
           # clang e dependencia do Odin: ele usa o clang como linker.
           # `wabt` traz o wat2wasm, para o porte em WebAssembly. O node ja
           # vem na imagem do runner, e e o host do .wasm.
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq             nim gnat ldc clang cmake g++ binutils wabt
+          # `gforth` e o porte em Forth -- 2,9 MB, interpretado, sem build.
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq             nim gnat ldc clang cmake g++ binutils wabt gforth
           nim --version | head -1
           wat2wasm --version
           node --version
+          gforth --version
           gnatmake --version | head -1
           ldc2 --version | head -1
 
@@ -169,7 +171,9 @@ jobs:
       - name: referencia em C
         run: bash build.sh
 
-      - name: compila os oito portes
+      # Nove e nao dez: o porte em Forth e INTERPRETADO e nao tem passo de
+      # build. O `ports/verifica.sh` o executa direto pelo involucro.
+      - name: compila os nove portes
         run: |
           set -euo pipefail
           # O C++ com avisos ligados: um porte que compila com aviso e um
@@ -192,7 +196,7 @@ jobs:
       # Os numeros aqui saem do que o ports/verifica.sh realmente roda, e o
       # script imprime os dois -- entao um rotulo errado agora contradiz a
       # saida logo abaixo dele, no mesmo log.
-      - name: 10 casos x 8 portes, saida byte a byte
+      - name: 11 casos x 10 portes, saida byte a byte
         run: bash ports/verifica.sh
 
   cross-compat:
