@@ -314,9 +314,15 @@ passa desapercebido.
 
 Ada também não tem coletor. Mesma arena, mesma consequência.
 
-## O limite dos 9 casos, medido
+## O limite dos casos, medido
 
-Os cinco portes passam em **9/9**. E isso não distingue quem recicla memória de
+> Esta seção dizia **"os 9 casos"** e **"os cinco portes"** enquanto a suíte
+> tinha 10 casos e 8 portes, e depois 11 e 10. Números em prosa envelhecem
+> sozinhos — os de agora estão aqui porque a tabela logo acima é gerada do
+> `ports/verifica.sh`, que imprime os dois. Se divergirem, a contradição fica
+> no mesmo arquivo.
+
+Os dez portes passam em **11/11**. E isso não distingue quem recicla memória de
 quem nunca libera nada:
 
 * `gc.fasm` cria 20 mil arrays descartados e só confere que `42` é impresso;
@@ -339,6 +345,10 @@ estratégias de memória da tabela abaixo são de fato diferentes.
 | V | arena (imposta pelo tipo-soma) | **não** |
 | Odin | `virtual.Arena` explícita | **não** |
 | Ada | arena em `Vector` | **não** |
+| C++ | `shared_ptr` | sim, **menos ciclos** |
+| Zig | alocador explícito na assinatura | **não** |
+| WebAssembly | arena na memória linear | **não** |
+| Forth | arena de `ALLOCATE` | **não** |
 
 ## A tabela comparativa
 
@@ -548,3 +558,97 @@ por fall-through** — `ADD` até `GE` passaram a executar o código de
 identidade, e o porte caiu de 9/10 para **1/10**, imprimindo `1` em tudo. O
 bloco foi para antes do grupo.
 
+## O décimo porte: Forth, e a sonda que o salvou
+
+[`ports/forth/fvm.fs`](forth/fvm.fs) — 358 linhas de gforth. **11/11**.
+
+A Forge VM **é** uma máquina de pilha. Forth **é** uma linguagem de pilha.
+Este é o único porte em que a linguagem anfitriã tem a mesma forma que a
+hospedada, e a pergunta é se isso ajuda.
+
+### A resposta: menos do que parece
+
+**A pilha do Forth não pode ser a pilha da VM.** Os valores da VM são
+*etiquetados* — inteiro ou objeto — e a pilha do Forth guarda células cruas.
+Então a pilha da VM é um vetor em memória, exatamente como nos outros nove
+portes. A semelhança de forma não vira economia.
+
+O que Forth deu de verdade foi o **despacho**:
+
+```forth
+CREATE TABELA
+  ' op00-halt ,  ' op01-push ,  ' op02-pop ,  ...
+: executar  ...  CELLS TABELA + @ EXECUTE  ... ;
+```
+
+`'` pega o **token de execução** da palavra, `,` o grava, `EXECUTE` salta
+para ele. Isso é *computed goto* — **no padrão da linguagem**. O C precisa de
+`&&label` e `goto *p`, que são extensão do GCC, e é por isso que o p01 mantém
+um build com `switch`: a extensão não é portável.
+
+E a armadilha é a **mesma das outras duas formas**: a ordem da tabela tem de
+seguir o enum `Op`, errar não é erro de sintaxe, e o opcode executa a palavra
+do vizinho. Terceira vez que este projeto paga por essa ordem — o comentário
+da tabela de `goto` em C, os 24 blocos aninhados do `.wat`, e esta tabela.
+
+### A sonda, que é o método e não o detalhe
+
+Antes da primeira linha do porte, rodei um arquivo que fazia quatro perguntas
+ao gforth. **Três das quatro respostas mudaram o código:**
+
+| pergunta | gforth | o C |
+|---|---|---|
+| tamanho da célula | 8 bytes | — |
+| `TRUE` vale | **-1** (todos os bits) | 1 |
+| `-7 2 /` | **-4** | **-3** |
+| `-7 2 MOD` | **1** | **-1** |
+| locais `{: a b :}` | **não existem** no 0.7.3 | — |
+
+**`TRUE` é -1, não 1.** Empilhar a flag crua de um `<` faria a VM imprimir
+`-1` onde o C imprime `1`. Daí o `NEGATE` nas seis comparações: `-1 NEGATE` é
+`1`, e `0 NEGATE` é `0`.
+
+**E a terceira é a grave: o `/` do gforth trunca para baixo e o C trunca para
+zero.** O porte usa `SM/REM`, a divisão simétrica do padrão. Sem a sonda, o
+porte teria usado `/`, dado **11/11 mesmo assim**, e carregado um defeito
+silencioso — porque nenhum dos dez casos dividia um número negativo.
+
+**Locais `{: :}` não existem no 0.7.3**, daí as variáveis de rascunho
+`TA/VA`, `TB/VB`, `TC/VC`. São seguras porque nenhuma palavra que as usa é
+recursiva — e a única que é, `esc-valor`, que imprime array dentro de array,
+não toca em nenhuma: vive só na pilha de dados.
+
+### Dois contrastes diretos com o porte em WebAssembly
+
+| | WebAssembly | Forth |
+|---|---|---|
+| ler um `i64` little-endian | `i64.load` — a memória linear é LE **por especificação** | montado **byte a byte** com `LSHIFT OR`: o padrão não tem leitura dimensionada |
+| array novo vem zerado? | **sim**, por especificação — o laço que zera é redundante | **não**: `ALLOCATE` devolve conteúdo indefinido, e o `ERASE` é obrigatório |
+
+Mesma tarefa, respostas opostas, e as duas estão no código com a razão ao
+lado.
+
+### E uma palavra que não se pode usar
+
+`BASE` é palavra do sistema em Forth: é a **radix** da leitura e da impressão
+de números. Um `VARIABLE BASE` para a base do quadro faria a VM imprimir em
+outra base, **em silêncio**. O porte chama `BASEQ`.
+
+## O décimo-primeiro caso: a direção do truncamento
+
+[`tests/cases/sinais.fasm`](../tests/cases/sinais.fasm) — `DIV` e `MOD` nas
+quatro combinações de sinal, mais `-1 % 5`, que distingue as duas convenções
+sozinho (−1 truncando para zero, 4 truncando para baixo).
+
+Os casos anteriores dividiam `20 / 6` e tiravam `20 % 6`: **ambos positivos**.
+A direção do truncamento só aparece quando um operando é negativo, então ela
+nunca tinha sido verificada em porte nenhum.
+
+**Este caso não achou defeito — os dez portes dão 11/11.** Ada usa `rem`
+(trunca para zero) e não `mod` (que em Ada arredonda para baixo); Nim usa
+`mod`, que em Nim tem o sinal do dividendo. Os autores acertaram.
+
+O valor do caso não é ter pego um erro: é que a partir de agora **a suíte**
+garante isso, e não a memória de quem escreve o próximo porte. O porte em
+Forth é a prova de que a garantia era necessária — ele teria errado, e teria
+passado.
