@@ -50,9 +50,12 @@ declare -A BINARIO=(
   # nativo. O "binário" é um invólucro que chama o node com o .wasm, e o
   # contrato não muda — recebe um .fbc, imprime o que o .expected diz.
   [wasm]="ports/wasm/fvm_wasm"
+  # Forth é interpretado, então o "binário" é um invólucro que chama o gforth
+  # — mesma situação do WebAssembly, e o contrato é idêntico.
+  [forth]="ports/forth/fvm_forth"
 )
 
-ORDEM=(cpp zig nim odin d v ada wasm)
+ORDEM=(cpp zig nim odin d v ada wasm forth)
 
 if [ $# -gt 0 ]; then
   ORDEM=("$@")

@@ -1,0 +1,57 @@
+; sinais.fasm — DIV e MOD com operandos NEGATIVOS.
+;
+; Os dez casos anteriores dividem `20 / 6` e tiram `20 % 6`. Os dois sao
+; positivos, e e por isso que este caso existe: a direcao do truncamento so
+; aparece quando um dos operandos e negativo.
+;
+; O C trunca para ZERO (C99 6.5.5p6):   -7 / 2 == -3   e   -7 % 2 == -1
+; Uma linguagem que trunque para BAIXO da -4 e 1. As duas respostas sao
+; defensaveis como linguagem; so uma delas cumpre ESTE ISA.
+;
+; O achado veio de uma SONDA, nao de um porte: antes de escrever o porte em
+; Forth rodei um arquivo que perguntava ao gforth quanto vale `-7 2 /`. A
+; resposta foi -4. O porte usa SM/REM por causa disso, e este caso existe
+; para que a suite -- e nao a minha memoria -- seja quem garante.
+.entry main
+main:
+  PUSH 7
+  PUSH 2
+  DIV
+  PRINT         ; 3
+  PUSH -7
+  PUSH 2
+  DIV
+  PRINT         ; -3   (e nao -4)
+  PUSH 7
+  PUSH -2
+  DIV
+  PRINT         ; -3   (e nao -4)
+  PUSH -7
+  PUSH -2
+  DIV
+  PRINT         ; 3
+
+  PUSH 7
+  PUSH 2
+  MOD
+  PRINT         ; 1
+  PUSH -7
+  PUSH 2
+  MOD
+  PRINT         ; -1   (e nao 1)
+  PUSH 7
+  PUSH -2
+  MOD
+  PRINT         ; 1
+  PUSH -7
+  PUSH -2
+  MOD
+  PRINT         ; -1
+
+  ; O resto tem o sinal do DIVIDENDO quando se trunca para zero, e o sinal do
+  ; DIVISOR quando se trunca para baixo. Esta linha distingue os dois:
+  PUSH -1
+  PUSH 5
+  MOD
+  PRINT         ; -1  (truncando p/ baixo daria 4)
+  HALT

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# fvm_forth — o "binário" do porte, para o ports/verifica.sh.
+#
+# Forth é interpretado, como o WebAssembly precisa de host: o executável aqui
+# é este invólucro. O contrato não muda — recebe um .fbc, imprime o que o
+# .expected diz.
+set -uo pipefail
+AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if ! command -v gforth >/dev/null 2>&1; then
+    echo "gforth não encontrado. Instale:  sudo apt-get install gforth" >&2
+    exit 127
+fi
+
+exec gforth "$AQUI/fvm.fs" "$@"
