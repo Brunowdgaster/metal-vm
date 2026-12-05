@@ -213,7 +213,7 @@ bash build.sh goto       # computed goto (só GCC/Clang)
 bash tests/run_tests.sh build-goto/fvm
 ```
 
-**Os cinco portes** — cada um precisa só da sua toolchain, e `verifica.sh`
+**Os dez portes** — cada um precisa só da sua toolchain, e `verifica.sh`
 falha alto no que não estiver compilado em vez de pular em silêncio:
 
 ```bash
@@ -222,8 +222,11 @@ cd ports/odin && odin build fvm.odin -file -o:speed -out:fvm_odin   # precisa de
 cd ports/d    && ldc2 -O3 --release -of=fvm_d fvm.d
 cd ports/v    && v -prod -o fvm_v fvm.v
 cd ports/ada  && gnatmake -O2 -o fvm_ada fvm.adb
+valac -o ports/vala/fvm_vala ports/vala/fvm.vala
 
-bash ports/verifica.sh         # 9 casos × 5 portes contra o .fbc do C
+# e, sem toolchain própria: g++ para o C++, zig, wat2wasm + node, gforth
+
+bash ports/verifica.sh         # 11 casos × 10 portes contra o .fbc do C
 bash ports/verifica.sh nim d   # só esses dois
 bash ports/mede.sh             # a tabela comparativa
 ```
@@ -352,21 +355,29 @@ captura, composição e aplicação parcial encadeada. O coletor recicla closure
 descartadas como qualquer outro objeto: num teste que aloca 5.000 delas, **2
 coletas, 320 KB reciclados, e a closure ainda alcançável sobreviveu**.
 
-## Os cinco portes: Nim, Odin, D, V e Ada
+## Os dez portes: C++, Zig, Nim, Odin, D, V, Ada, WebAssembly, Forth e Vala
 
 Além das duas implementações de referência (C e Rust), o bytecode é executado
-por **cinco portes do núcleo mínimo**, em `ports/`. Eles recebem o `.fbc`
-montado pelo C e produzem **saída byte a byte idêntica** nos 9 casos de
+por **dez portes do núcleo mínimo**, em `ports/`. Eles recebem o `.fbc`
+montado pelo C e produzem **saída byte a byte idêntica** nos 11 casos de
 `tests/cases/`.
 
+> **Esta seção dizia "os cinco portes: Nim, Odin, D, V e Ada" até o décimo
+> entrar.** Cinco já era errado quando o C++ e o Zig chegaram, e a capa do
+> repositório passou a subdeclarar o trabalho pela metade. É a mesma doença
+> do rótulo da CI — contagem escrita à mão, conferida por ninguém — e a
+> correção foi a mesma: o `ports/verifica.sh` agora **falha** se os números
+> do rótulo divergirem do que ele roda.
+
 ```
-bash ports/verifica.sh    # 9 casos × 5 portes
+bash ports/verifica.sh    # 11 casos × 10 portes
+bash ports/vala/ciclo.sh  # o preço da contagem de referência, medido
 bash ports/mede.sh        # linhas × compilação × execução × RSS
 ```
 
 **São portes, declarados como tais**: executam, e não montam. Sem montador, sem
 desmontador, sem `--stats`. O montador do C já é verificado byte a byte contra
-o de Rust, e reescrevê-lo cinco vezes mediria paciência, não a linguagem.
+o de Rust, e reescrevê-lo dez vezes mediria paciência, não a linguagem.
 
 | impl | linhas | build | `fib` | RSS no `gc.fasm` | memória |
 |---|---|---|---|---|---|
@@ -427,7 +438,7 @@ ele decide, e o `GC.collect()` do `OP_GC` só roda depois do pico.
 A coluna não mede "tem coletor". Mede **quando** o coletor roda — e para lixo
 em rajada, é essa a diferença que aparece no pico de memória.
 
-### E os 9 casos não distinguem nada disso
+### E os 11 casos não distinguem nada disso
 
 Os sete passam em 9/9. O `gc.fasm` só confere que `42` é impresso; o
 `gc_live.fasm` confere que um array alcançável sobrevive — e numa arena que
@@ -684,7 +695,7 @@ Em ordem de retorno esperado:
 | Dispatch `switch` e computed goto (C) | ✅ ambos, mesmo corpo de código |
 | `CALLI` (chamada indireta) + `PUSH <rótulo>` | ✅ nas duas VMs, pedido pelo P02 |
 | Pilha `Vec` e `Box<[T]>` (Rust) | ✅ ambas, mesma interface |
-| Suíte `.fasm` (9 casos, 2 de closure) | ✅ 9/9 em C (gcc e MSVC) e em Rust |
+| Suíte `.fasm` (11 casos, 2 de closure) | ✅ 11/11 em C (gcc e MSVC) e em Rust |
 | Testes unitários do Rust | ✅ 9/9 |
 | Compatibilidade cruzada de bytecode | ✅ 54/54 verificações |
 | Harness de benchmark com dispersão | ✅ |

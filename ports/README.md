@@ -1,11 +1,12 @@
 # Portes do núcleo mínimo
 
-**Sete linguagens** executando o mesmo bytecode que a implementação em C
+**Oito linguagens** executando o mesmo bytecode que a implementação em C
 produz, com saída verificada byte a byte — mais **três em Assembly**, que são
 um subconjunto declarado e têm suíte própria.
 
 ```
-bash ports/verifica.sh      # 9 casos × 7 portes, contra o .fbc do C
+bash ports/verifica.sh      # 11 casos × 10 portes, contra o .fbc do C
+bash ports/vala/ciclo.sh    # o preço da contagem de referência, medido
 bash ports/asm/verifica.sh  # o subconjunto inteiro, em 3 arquiteturas
 bash ports/mede.sh          # linhas × compilação × execução × RSS
 ```
@@ -35,6 +36,120 @@ e o caso aponta onde.
 > Estes são **portes**, declarados como tais, não implementações de referência.
 > As de referência são o C e o Rust, na raiz do repositório, e só elas têm
 > montador, coletor próprio e instrumentação.
+
+### Vala — o coletor desapareceu e **nem o tipo aparece**
+
+Este diretório existe para comparar **modelos de memória** no mesmo problema, e
+o Vala acrescenta o ponto que faltava: **contagem de referência da
+linguagem**.
+
+| porte | o que gerencia a memória |
+|---|---|
+| C | `malloc` e um mark & sweep de ~200 linhas, à mão |
+| Rust | o verificador de empréstimo, em compilação |
+| **C++** | `std::shared_ptr` — contagem de referência **de biblioteca** |
+| **Vala** | contagem de referência **da linguagem**, sem tipo no uso |
+| Nim | o ORC, que **coleta ciclos** |
+| Zig, Odin | alocador explícito passado como argumento |
+| D | coletor de lixo tradicional |
+| V | handle + arena, imposto pelo tipo-soma |
+| Ada | pool nomeado |
+
+A diferença com o C++ é **real, e não de grau**: lá, `Value` guarda um
+`std::shared_ptr<Array>` e a contagem está **escrita no tipo**. Aqui não existe
+tipo de ponteiro inteligente nenhum no arquivo — o modelo de memória inteiro
+desta VM está na palavra `class` da linha que declara `Arr`.
+
+#### A pergunta que decidiu o porte, medida antes de escrevê-lo
+
+Uma VM guarda valores numa **pilha**, e aqui a pilha é um array de `struct`. Se
+a cópia de uma struct dentro de um array **não** contasse a referência, a pilha
+viraria ponteiro solto. Medido com um contador no construtor e no destrutor:
+
+```
+objeto criado num escopo, a única referência sobrevivente sendo
+a struct dentro do array global:
+
+  vivos após sair do escopo:        1     <- a struct contou a referência
+  ainda legível? id=7 itens[0]=99         <- não é memória liberada
+  vivos após sobrescrever o slot:   0     <- sobrescrever liberou
+
+duas referências no array, soltas uma a uma:
+  vivos com duas refs: 1  ->  solta uma: 1  ->  solta a outra: 0
+```
+
+#### E o que ele **não** resolve, medido e não descrito
+
+Contagem de referência pura **não coleta ciclos**, e a ISA desta VM define
+closure como **array comum** — então uma closure que capture a si mesma *é* um
+ciclo. `bash ports/vala/ciclo.sh` roda duas entradas que diferem por **uma
+instrução** (`ports/vala/ciclo.fasm` guarda o próprio array no item 0;
+`sem_ciclo.fasm` guarda o inteiro `7`), com as mesmas 25 instruções e as mesmas
+200.000 alocações:
+
+| implementação | com ciclo | sem ciclo | fator |
+|---|---|---|---|
+| **Vala** (refcount) | **22,2 MB** | 3,7 MB | **6,0×** |
+| C (mark & sweep) | 3,3 MB | 3,3 MB | 1,0× |
+
+As duas entradas dão **a mesma saída**, então a diferença não é de trabalho: é
+vazamento. Mesma situação do porte em C++ com `shared_ptr`, e **diferente** do
+ORC do Nim.
+
+O script falha nos **dois** sentidos: se o Vala não vazar, a ressalva acima
+está errada; se o C vazar, o contraste medido não existe.
+
+#### `OP_GC` é um no-op, e isso é verificável
+
+Não existe coleta a forçar: a liberação acontece na última solta de referência,
+não num instante escolhido pelo programa. Em C, remover a chamada de coleta
+quebra o `gc.fasm`. Aqui o opcode é lido, validado e descartado — e o
+`gc_live.fasm` continua passando, porque ele mede **sobrevivência do que é
+alcançável**, não o ato de coletar.
+
+#### A vantagem injusta: este porte compila para C
+
+A ISA avisa que errar o sinal de uma divisão falha num caso específico, e os
+casos `sinais` e `naocobertos` existem para pegar isso. O Vala gera C e deixa
+`/` e `%` para o compilador C:
+
+```
+-7 / 2 = -3      (trunca para zero, como C)
+-7 % 2 = -1      (resto com o sinal do dividendo)
+```
+
+Então este porte acerta os casos de sinal **por construção**, não por mérito —
+e vale dizê-lo, porque o portfólio tem a medição de que o Algol 68 dá
+`-7 MOD 2 = 1` (não-negativo) e o Modula-2 dá `-1`. Um porte que compila para C
+não pode discordar do C.
+
+#### Duas regras do Vala que o compilador não explica
+
+**`base` é palavra reservada.** O campo que guarda a base do frame chamava-se
+`base`, e o valac o resolveu como a referência à classe base. Os doze erros que
+isso produziu nunca dizem a causa:
+
+```
+error: Relational operation not supported for types `int' and `GLib.Object'
+error: unsupported lvalue in assignment
+error: Invalid type for member `base_ant'
+```
+
+Nenhum deles é "`base` é reservada". O campo virou `frame_base`, e os doze
+desapareceram de uma vez.
+
+**Nome de tipo com menos de três caracteres é recusado:**
+
+```
+error: Enum name `Op' is too short
+error: Class name `VM' is too short
+```
+
+O valac deriva símbolos C a partir do nome do tipo (`op_get_type`, e o corte
+entre namespace e tipo), e nomes de duas letras não lhe dão espaço. `Op` virou
+`Opcode` e `VM` virou `Maquina`. Esta é a única regra deste porte que não vem
+de modelo de memória nem de semântica — vem de o Vala ser, no fim, **um gerador
+de C**.
 
 ### C++ — o coletor desapareceu, e não virou outro coletor
 

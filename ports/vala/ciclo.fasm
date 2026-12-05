@@ -1,0 +1,38 @@
+; ciclo.fasm -- 200.000 arrays que apontam para SI MESMOS, e sao soltos.
+;
+; A ISA define closure como array comum, e uma closure que capture a si mesma
+; faz exatamente isto. Depois do laco, nenhum destes arrays e alcancavel a
+; partir da pilha -- entao um mark & sweep os recicla, e contagem de
+; referencia pura NAO, porque cada um mantem a sua propria referencia viva.
+;
+; O par deste arquivo e o sem_ciclo.fasm, identico instrucao por instrucao,
+; alocacao por alocacao, mudando UMA: o valor guardado no item 0.
+.entry main
+main:
+  RESERVE 2         ; slot0 = temporario, slot1 = i
+  PUSH 0
+  STORE 1
+laco:
+  LOAD 1
+  PUSH 200000
+  GE
+  JNZ fim
+  PUSH 1
+  NEWARR
+  STORE 0
+  LOAD 0            ; o array
+  PUSH 0            ; indice 0
+  LOAD 0            ; <<< O CICLO: o valor e o PROPRIO array
+  ASET
+  PUSH 0            ; solta a unica referencia externa
+  STORE 0
+  LOAD 1
+  PUSH 1
+  ADD
+  STORE 1
+  JMP laco
+fim:
+  GC
+  PUSH 1
+  PRINT
+  HALT

@@ -118,11 +118,12 @@ jobs:
           # `wabt` traz o wat2wasm, para o porte em WebAssembly. O node ja
           # vem na imagem do runner, e e o host do .wasm.
           # `gforth` e o porte em Forth -- 2,9 MB, interpretado, sem build.
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y -qq             nim gnat ldc clang cmake g++ binutils wabt gforth < /dev/null
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y -qq             nim gnat ldc clang cmake g++ binutils wabt gforth valac < /dev/null
           nim --version | head -1
           wat2wasm --version
           node --version
           gforth --version
+          valac --version
           gnatmake --version | head -1
           ldc2 --version | head -1
 
@@ -185,17 +186,35 @@ jobs:
           (cd ports/d    && ldc2 -O3 --release -of=fvm_d fvm.d)
           (cd ports/v    && v -prod -o fvm_v fvm.v)
           (cd ports/ada  && gnatmake -O2 -o fvm_ada fvm.adb)
+          # O Vala GERA C e o chama o gcc por baixo, entao o binario e
+          # nativo como os outros. O que ele traz de diferente nao esta no
+          # contrato: e contagem de referencia DA LINGUAGEM, medida pelo
+          # ports/vala/ciclo.sh.
+          valac -o ports/vala/fvm_vala ports/vala/fvm.vala
           # WebAssembly nao produz binario nativo: o wat2wasm MONTA o .wasm, e
           # o "binario" do porte e um involucro que chama o node.
           bash ports/wasm/constroi.sh
 
-      # O rotulo anterior deste passo dizia "9 casos x 5 portes" enquanto o
-      # passo acima compilava SETE. Ficou errado quando o sexto e o setimo
-      # entraram, e ninguem percebeu porque rotulo nao e verificado por nada.
+      # ESTE ROTULO JA ESTEVE ERRADO DUAS VEZES, e a segunda e mais
+      # interessante que a primeira.
       #
-      # Os numeros aqui saem do que o ports/verifica.sh realmente roda, e o
-      # script imprime os dois -- entao um rotulo errado agora contradiz a
-      # saida logo abaixo dele, no mesmo log.
+      # Primeira: dizia "9 casos x 5 portes" enquanto o passo acima compilava
+      # SETE. A correcao de entao foi um comentario dizendo que "o script
+      # imprime os dois numeros logo abaixo, entao um rotulo errado contradiz
+      # a saida no mesmo log".
+      #
+      # Segunda: isso NAO FUNCIONOU. O rotulo passou a dizer "10 portes" com
+      # o ORDEM do ports/verifica.sh em NOVE, e ficou assim por varias
+      # execucoes verdes. A mitigacao dependia de alguem LER o log e notar a
+      # contradicao -- e ninguem notou.
+      #
+      # Pior: ao acrescentar o Vala, o ORDEM virou 10 e o rotulo errado
+      # ficaria certo por acidente, apagando o erro sem nunca o pegar.
+      #
+      # Mitigacao que depende de alguem notar nao e guarda. O
+      # ports/verifica.sh agora CONFERE este rotulo contra o que ele roda, e
+      # falha se divergir -- entao a proxima linguagem a entrar quebra a CI
+      # em vez de envelhecer o rotulo em silencio.
       - name: 11 casos x 10 portes, saida byte a byte
         run: bash ports/verifica.sh
 

@@ -53,9 +53,14 @@ declare -A BINARIO=(
   # Forth é interpretado, então o "binário" é um invólucro que chama o gforth
   # — mesma situação do WebAssembly, e o contrato é idêntico.
   [forth]="ports/forth/fvm_forth"
+  # O Vala compila para C e e compilado como qualquer binario nativo. O que
+  # ele traz de diferente nao esta no contrato e sim no MODELO DE MEMORIA:
+  # contagem de referencia DA LINGUAGEM, nao de biblioteca como o
+  # shared_ptr do porte em C++. O ports/vala/ciclo.sh mede o que ela cobra.
+  [vala]="ports/vala/fvm_vala"
 )
 
-ORDEM=(cpp zig nim odin d v ada wasm forth)
+ORDEM=(cpp zig nim odin d v ada wasm forth vala)
 
 if [ $# -gt 0 ]; then
   ORDEM=("$@")
@@ -179,6 +184,50 @@ for porte in "${ORDEM[@]}"; do
     echo
   fi
 done
+
+# --------------------------------------------- o rótulo da CI, conferido
+#
+# ESTE BLOCO EXISTE PORQUE O RÓTULO JÁ ENVELHECEU DUAS VEZES.
+#
+# A primeira vez ele dizia "9 casos x 5 portes" com sete compilados. A
+# correção de então foi um comentário dizendo que o script imprime os números
+# logo abaixo, "então um rótulo errado contradiz a saída no mesmo log".
+#
+# Não funcionou. O rótulo passou a dizer "10 portes" com este `ORDEM` em
+# NOVE, e ficou verde assim por várias execuções. A mitigação dependia de
+# alguém LER o log e notar — e ninguém notou.
+#
+# **Mitigação que depende de alguém notar não é guarda.** Agora os números do
+# rótulo são lidos do arquivo da CI e comparados com o que este script
+# realmente roda, e divergir é FALHA.
+CI_YML=".github/workflows/ci.yml"
+if [ -f "$CI_YML" ]; then
+  # E ESTA GUARDA JÁ FALHOU DESSE MODO, na primeira execução: o grep pegou o
+  # '9 casos x 5 portes' escrito no COMENTÁRIO acima, que narra o erro
+  # histórico. Terceira vez no portfólio que uma guarda casa a própria
+  # documentação (a primeira foi o `--no-install-recommends` do p12-toolbelt,
+  # cujo comentário nomeava a flag que ele devia conferir).
+  #
+  # Quanto melhor o comentário explica o erro, mais o grep ingênuo o encontra.
+  # Por isso o rótulo é lido da linha `- name:`, que é onde ele REALMENTE
+  # vale, e não de qualquer linha do arquivo.
+  rotulo=$(grep -E '^[[:space:]]*-[[:space:]]*name:' "$CI_YML"            | grep -oE '[0-9]+ casos x [0-9]+ portes' | head -1)
+  if [ -z "$rotulo" ]; then
+    echo "  FALHA: não achei o rótulo 'N casos x M portes' em $CI_YML"
+    total_falhas=$((total_falhas + 1))
+  else
+    r_casos=$(echo "$rotulo" | awk '{print $1}')
+    r_portes=$(echo "$rotulo" | awk '{print $4}')
+    if [ "$r_casos" != "${#casos[@]}" ] || [ "$r_portes" != "${#ORDEM[@]}" ]; then
+      echo "  FALHA: o rótulo da CI diz '$rotulo', e este script roda"
+      echo "         ${#casos[@]} casos x ${#ORDEM[@]} portes."
+      echo "         Corrija o rótulo em $CI_YML — ele não é decoração."
+      total_falhas=$((total_falhas + 1))
+    else
+      echo "  o rótulo da CI confere: $rotulo"
+    fi
+  fi
+fi
 
 echo
 echo "=============================================================="

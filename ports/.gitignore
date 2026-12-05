@@ -10,3 +10,9 @@ fvm_ada
 *.ali
 nim/nimcache/
 d/*.obj
+
+# O binario do Vala: gerado pelo valac, que escreve C e chama o gcc.
+fvm_vala
+
+# O C intermediario que o valac deixa ao lado da fonte.
+vala/*.c
