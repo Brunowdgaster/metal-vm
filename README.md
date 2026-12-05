@@ -1,5 +1,81 @@
 # metal-vm — a mesma máquina virtual, em C e em Rust
 
+<!-- APRESENTACAO: gerado por p12-toolbelt/lua/apresenta.lua -->
+
+## Sobre este repositório
+
+Este é **um de catorze repositórios** de um portfólio cuja finalidade é demonstrar
+domínio do **maior número possível de linguagens de programação** — hoje
+**102 linguagens distintas**, e cada uma **verificada por execução**, não
+por aparecer numa lista.
+
+O que isso quer dizer, concretamente: nenhuma linguagem entra na contagem
+por ter um arquivo no repositório. Ela entra quando existe uma suíte que a
+**roda** e compara o resultado com uma referência independente — e quando
+essa suíte passa na integração contínua, numa máquina limpa. São
+**121 de 132** itens feitos no conjunto.
+
+O índice — o plano dos catorze projetos, o ambiente completo e a contagem
+auditável — está em
+**[poliglota](https://github.com/Brunowdgaster/poliglota)**.
+
+### As quinze linguagens deste projeto
+
+- **Ada**
+- **Assembly ARM64**
+- **Assembly RISC-V**
+- **Assembly x86-64**
+- **C**
+- **C++**
+- **D**
+- **Forth**
+- **Nim**
+- **Odin**
+- **Rust**
+- **V**
+- **Vala**
+- **WebAssembly**
+- **Zig**
+
+### As ferramentas usadas, e por quê
+
+Dez compiladores, um por porte, e **nenhum deles escolhido por gosto**: cada
+um existe porque responde a uma pergunta sobre modelo de memória. Do `apt`
+vêm `gcc`/`g++`, `nim`, `gnat` (Ada), `ldc` (D), `clang`, `gforth` (Forth),
+`valac` (Vala) e o `wabt` (que monta o porte em WebAssembly escrito à mão).
+Zig, Odin e V vêm de *release* oficial no GitHub, extraídos em
+`~/toolchains/`. O Rust vem do `rustup`.
+
+As duas ferramentas que mais importam aqui não compilam nada: `cmake` declara
+o build, e o par **`gcc-aarch64-linux-gnu`/`gcc-riscv64-linux-gnu` + `qemu-user`**
+permite *executar* o mesmo bytecode em **ARM64 e RISC-V** sem ter essas
+máquinas — é o que transforma "o código é portável" em um teste que roda.
+
+Toda ferramenta instalada para este portfólio está registrada no
+**[AMBIENTE.md](https://github.com/Brunowdgaster/poliglota/blob/main/AMBIENTE.md)**
+do índice — com versão, tamanho em disco, **o comando que a desinstala**
+e o motivo de ela existir. **Nada foi pago**: a regra declarada do
+portfólio é usar apenas o que é gratuito e sem cadastro.
+
+### Como foi desenvolvido
+
+O eixo é um só: a mesma máquina virtual, dez vezes, e `cmp` entre as saídas.
+Isso é mais severo que testes unitários — não há margem de interpretação em
+"os bytes são iguais".
+
+E o projeto mede o que as linguagens **não** têm em comum: o porte em Vala
+vaza memória em ciclos de referência (**22,2 MB contra 3,3 MB do C**, medido
+com `/usr/bin/time`), porque contagem de referência pura não coleta ciclos.
+Essa divergência é mantida e documentada, não corrigida: ela é o conteúdo.
+
+O método é o mesmo nos catorze repositórios: **a afirmação
+vem sempre com o comando que a verifica**. Quando uma ferramenta falta, a
+suíte diz `pulado` em vez de passar em silêncio — e a variável de
+ambiente **`P01_EXIGE=1`** transforma pulo em falha, que é o modo que a
+integração contínua usa. *Verde porque a ferramenta faltou* não é verde.
+
+<!-- FIM APRESENTACAO -->
+
 Uma VM de bytecode com montador, desmontador, coletor de lixo e quatro
 configurações de execução comparadas sob medição. As duas implementações
 produzem **bytecode byte a byte idêntico** e executam o arquivo uma da outra.
