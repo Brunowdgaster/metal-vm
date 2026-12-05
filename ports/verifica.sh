@@ -227,6 +227,44 @@ if [ -f "$CI_YML" ]; then
       echo "  o rótulo da CI confere: $rotulo"
     fi
   fi
+
+  # E O MESMO ARQUIVO TINHA DOIS OUTROS RÓTULOS PARADOS, que esta guarda não
+  # cobria — descobertos no log da PRIMEIRA execução verde depois de ela
+  # entrar:
+  #
+  #     name: portes (C++, Zig, Nim, Odin, D, V, Ada, WebAssembly, Forth)
+  #     name: compila os nove portes
+  #
+  # O primeiro lista as linguagens e não tinha o Vala; o segundo dizia NOVE
+  # compilando DEZ. A lição é que guardar *um* rótulo não cura a doença: cada
+  # contagem escrita à mão precisa da sua própria conferência, ou volta a
+  # envelhecer.
+  #
+  # Esta confere a segunda, contra as linhas `valac`/`(cd ports/` que o passo
+  # realmente executa.
+  nome_compila=$(grep -oE 'constroi os [0-9]+ de [0-9]+ portes' "$CI_YML" | head -1)
+  if [ -n "$nome_compila" ]; then
+    # Quantos portes aquele passo compila de fato: uma linha `(cd ports/...)`
+    # por toolchain, mais o valac, mais o involucro do WebAssembly.
+    # E A CONTAGEM TAMBEM ESTAVA ERRADA, e a guarda achou isso: o passo nao
+    # compila DEZ portes. Ele constroi NOVE -- o Forth e interpretado e nao
+    # tem nada a compilar -- e as nove linhas nao tem a mesma forma: o C++ sai
+    # por um `g++` direto, o WebAssembly por um involucro, os demais por
+    # `(cd ports/...)` ou pelo `valac`.
+    #
+    # Por isso o rotulo passou a dizer "9 de 10", que e a verdade, em vez de
+    # "dez", que arredondava a favor.
+    n_build=$(grep -cE '^[[:space:]]+(\(cd ports/|valac -o ports/|g\+\+ .*ports/|bash ports/wasm/constroi)' "$CI_YML")
+    decl=$(echo "$nome_compila" | awk '{print $3}')
+    decl_tot=$(echo "$nome_compila" | awk '{print $5}')
+    if [ "$decl" != "$n_build" ] || [ "$decl_tot" != "${#ORDEM[@]}" ]; then
+      echo "  FALHA: a CI diz '$nome_compila'; o passo constrói $n_build"
+      echo "         e este script roda ${#ORDEM[@]} portes."
+      total_falhas=$((total_falhas + 1))
+    else
+      echo "  e o de construção também: $nome_compila"
+    fi
+  fi
 fi
 
 echo

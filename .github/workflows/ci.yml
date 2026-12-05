@@ -106,7 +106,7 @@ jobs:
 
   portes:
     runs-on: ubuntu-latest
-    name: portes (C++, Zig, Nim, Odin, D, V, Ada, WebAssembly, Forth)
+    name: portes (C++, Zig, Nim, Odin, D, V, Ada, WebAssembly, Forth, Vala)
     steps:
       - uses: actions/checkout@v5
 
@@ -174,7 +174,9 @@ jobs:
 
       # Nove e nao dez: o porte em Forth e INTERPRETADO e nao tem passo de
       # build. O `ports/verifica.sh` o executa direto pelo involucro.
-      - name: compila os nove portes
+      # "9 de 10" e nao "dez": o Forth e interpretado e nao tem nada a
+      # compilar. O ports/verifica.sh confere os dois numeros.
+      - name: constroi os 9 de 10 portes
         run: |
           set -euo pipefail
           # O C++ com avisos ligados: um porte que compila com aviso e um
