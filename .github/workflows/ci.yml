@@ -94,7 +94,7 @@ jobs:
           # qemu-user executa binario de outra arquitetura traduzindo as
           # instrucoes e repassando as syscalls ao kernel do hospedeiro -- nao
           # e emulacao de maquina inteira, e por isso o custo e aceitavel aqui.
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq             binutils gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu qemu-user cmake
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y -qq             binutils gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu qemu-user cmake < /dev/null
           as --version | head -1
           qemu-aarch64 --version | head -1
 
@@ -118,7 +118,7 @@ jobs:
           # `wabt` traz o wat2wasm, para o porte em WebAssembly. O node ja
           # vem na imagem do runner, e e o host do .wasm.
           # `gforth` e o porte em Forth -- 2,9 MB, interpretado, sem build.
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq             nim gnat ldc clang cmake g++ binutils wabt gforth
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y -qq             nim gnat ldc clang cmake g++ binutils wabt gforth < /dev/null
           nim --version | head -1
           wat2wasm --version
           node --version
