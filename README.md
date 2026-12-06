@@ -4,10 +4,28 @@
 
 ## Sobre este repositório — **P01 de 14**
 
-Este é o **projeto P01 — `metal-vm`**, o primeiro de **catorze** repositórios de um
-portfólio cuja finalidade é demonstrar domínio do **maior número possível
-de linguagens de programação** — hoje **102 linguagens distintas**, e cada
+### O que este projeto faz
+
+**Um programa que executa outros programas.**
+
+Um computador só entende as instruções do seu próprio processador. Uma
+*máquina virtual* é um programa que **finge ser um processador**: ela lê uma
+lista de instruções simplificadas — chamada *bytecode* — e as executa uma por
+uma. É assim que Java e Python funcionam por baixo.
+
+Aqui essa máquina foi escrita **dez vezes, em dez linguagens diferentes**. As
+dez têm de executar o mesmo programa e chegar ao mesmo resultado — e um
+programa confere isso, em vez de alguém confiar.
+
+### Por que ele existe
+
+Este é o **projeto P01 — `metal-vm`**, o primeiro de **catorze projetos** de um portfólio
+cuja finalidade é demonstrar domínio do **maior número possível de
+linguagens de programação** — hoje **102 linguagens distintas**, e cada
 uma **verificada por execução**, não por aparecer numa lista.
+
+São catorze projetos em **quinze repositórios**: o décimo quinto é o **índice**, que guarda o
+plano, o ambiente e a contagem do conjunto — e não é um projeto.
 
 O que isso quer dizer, concretamente: nenhuma linguagem entra na contagem
 por ter um arquivo no repositório. Ela entra quando existe uma suíte que a
