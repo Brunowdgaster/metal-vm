@@ -2,12 +2,12 @@
 
 <!-- APRESENTACAO: gerado por p12-toolbelt/lua/apresenta.lua -->
 
-## Sobre este repositório
+## Sobre este repositório — **P01 de 14**
 
-Este é **um de catorze repositórios** de um portfólio cuja finalidade é demonstrar
-domínio do **maior número possível de linguagens de programação** — hoje
-**102 linguagens distintas**, e cada uma **verificada por execução**, não
-por aparecer numa lista.
+Este é o **projeto P01 — `metal-vm`**, o primeiro de **catorze** repositórios de um
+portfólio cuja finalidade é demonstrar domínio do **maior número possível
+de linguagens de programação** — hoje **102 linguagens distintas**, e cada
+uma **verificada por execução**, não por aparecer numa lista.
 
 O que isso quer dizer, concretamente: nenhuma linguagem entra na contagem
 por ter um arquivo no repositório. Ela entra quando existe uma suíte que a
@@ -17,7 +17,8 @@ essa suíte passa na integração contínua, numa máquina limpa. São
 
 O índice — o plano dos catorze projetos, o ambiente completo e a contagem
 auditável — está em
-**[poliglota](https://github.com/Brunowdgaster/poliglota)**.
+**[poliglota](https://github.com/Brunowdgaster/poliglota)**, onde este repositório
+aparece como **P01**.
 
 ### As quinze linguagens deste projeto
 
